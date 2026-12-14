@@ -35,10 +35,11 @@ def assess(folder, key, contours):
 
 
 def sheet(root, key):
-    for kind, count, columns in [('photos',7,2),('table',12,3)]:
+    n = len(load(root/f'{key}-off-1/review/review.json')['views'])
+    for kind, count, columns in [('photos',n,2),('table',12,3)]:
         rows = []
         for i in range(count):
-            index = i if kind=='photos' else i+7
+            index = i if kind=='photos' else i+n
             tiles=[]
             for appearance in ['color','clay']:
                 for mode in ['off','fuse']:
@@ -61,7 +62,7 @@ def read_sample(path):
                 stages={e['stage']: e['stageElapsedSeconds'] for e in b['stageEvents'] if e['event']=='stage-completed'},
                 peak=b['sampledPeakTreePhysicalFootprintBytes'], missing=b['incompleteFootprintSamples'],
                 swap=[swap[0],max(swap),swap[-1]], reused=b['reusedStageCount'], texels=q['texels'],
-                mixed=q['depth']['areaFraction'], used=q['depth']['used'])
+                mixed=q['depth'].get('areaFraction',0.), used=q['depth'].get('used',0))
 
 
 if __name__ == '__main__':
@@ -74,7 +75,8 @@ if __name__ == '__main__':
     for key in args.keys:
         result={}
         for mode in ['off','fuse']:
-            folders=sorted(path.parent for path in root.glob(f'{key}-{mode}-*/retained.json'))
+            folders=sorted(path.parent for path in root.glob(f'{key}-{mode}-*/retained.json')
+                           if int(path.parent.name.split('-')[-1]) <= (3 if key in ('A','B') else 1))
             if not folders:
                 continue
             observations=[read_sample(path) for path in folders]
