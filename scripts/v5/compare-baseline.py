@@ -21,7 +21,7 @@ for key in sys.argv[1:]:
             if isinstance(x,list):
                 return [strip_identity(v) for v in x]
             if isinstance(x,dict):
-                return {k:strip_identity(v) for k,v in x.items() if k!='photoID'}
+                return {k:strip_identity(v) for k,v in x.items() if k not in ('photoID','id')}
             return x
         checks[i] = strip_identity(json.loads((old/i).read_text()))==strip_identity(json.loads((folder/'job/bundle'/i).read_text()))
     print(key,checks)

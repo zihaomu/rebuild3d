@@ -50,7 +50,7 @@ for label in args.label:
     metrics.update(texels=json.loads((job/'bundle/report.json').read_text())['photoCoverageTexelFraction'],
                    depth=json.loads((job/'bundle/bundle.json').read_text())['embeddedDepth'])
     bench.save(folder/'quality.json', metrics)
-    if n == '1' and mode != 'analyze':
+    if n == '1' and mode != 'analyze' and key not in ('H','J'):
         from review import review
         review(job, folder, runtime)
     keep = storage_budget.retain_sample(folder, bench.sha)

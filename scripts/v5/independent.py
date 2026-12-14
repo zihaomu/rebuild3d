@@ -1,7 +1,5 @@
 """Acquire only the pre-registered original photos from a public sample ZIP. No sidecar depth."""
 from pathlib import Path
-import hashlib
-import json
 import struct
 import subprocess
 import zipfile
@@ -11,6 +9,11 @@ from uuid import UUID
 
 source='https://download.agisoft.com/datasets/depth_images.zip'
 central=OUT/'depth-central.bin'
+if not central.exists():
+    subprocess.run(['curl', '--max-time', '60','-fsSL','--range','293518153-293583688',
+                    '--max-filesize','65536',source,'-o',str(central)], check=True)
+if central.stat().st_size != 65536 or sha(central) != 'bf49b3c3e49eb90533bbf9f6d753348bca41e16c34f0932fc768871f127f7090':
+    raise ValueError('Sample ZIP directory changed')
 dest=OUT/'agisoft'
 dest.mkdir(exist_ok=True)
 with zipfile.ZipFile(central) as f:
