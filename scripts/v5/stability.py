@@ -29,17 +29,19 @@ def run(label):
     np.savez_compressed(dest/'predictions.npz', **arrays)
     env = dict(os.environ, PYTHONPATH=str(ROOT/'Runtime'))
     command = [sys.executable,'-B','-m','rebuild3d_worker.']
-    for name in ['reference', 'off', 'fuse', 'analyze']:
-        folder = dest/name
-        if (folder/'report.json').is_file():
+    for name in ['reference', 'off', 'fuse', 'analyze', 'active']:
+        folder = root/'fusion' if name == 'active' else dest/name
+        if (folder/'report.json').is_file() and (folder/'face-provenance.npz').is_file():
             continue
-        source = prediction if name in ('reference','analyze') else dest
+        source = prediction if name in ('reference','analyze','active') else dest
         options = []
-        if name in ('fuse', 'analyze'):
-            alignment = root/'review-518' if name == 'analyze' else dest/'alignment'
+        if name in ('fuse', 'analyze', 'active'):
+            alignment = {'active': root/'active', 'analyze': root/'review-518',
+                         'fuse': dest/'alignment'}[name]
             if not alignment.exists():
                 subprocess.run([*command[:-1], command[-1]+'depth_alignment', root/'inputs',
-                                source, alignment, '--mode', 'fuse'], env=env, check=True)
+                                source, alignment, '--mode', 'analyze' if name == 'analyze' else 'fuse'],
+                               env=env, check=True)
             options = ['--alignment', alignment]
         with (dest/(name+'.log')).open('w') as f:
             subprocess.run([*command[:-1], command[-1]+'fuse', source, folder, *options], env=env, stdout=f, check=True)

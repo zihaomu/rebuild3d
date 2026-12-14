@@ -2,7 +2,15 @@
 import Foundation
 
 @main struct Probe {
-    static func main() throws {
+    static func main() {
+        do { try run() }
+        catch {
+            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            exit(1)
+        }
+    }
+
+    static func run() throws {
         let args = CommandLine.arguments
         guard args.count > 2 else { throw ProjectError.invalid("Expected command and path") }
         let folder = URL(fileURLWithPath: args[2])
@@ -25,6 +33,18 @@ import Foundation
             try ProjectStore.save(project)
             let reopened = try ProjectStore.open(folder)
             print("Imported and reopened", reopened.manifest.photos.count)
+        case "import-result":
+            let project = try ProjectStore.open(folder)
+            let source = URL(fileURLWithPath: args[3])
+            let result = try ApproximateResultStore.importResult(from: source, into: project)
+            let reopened = try ProjectStore.open(folder)
+            guard let expected = result.modelURL, let actual = reopened.modelURL,
+                  try PhotoInspector.contentSHA256(at: expected) == PhotoInspector.contentSHA256(at: actual),
+                  let depth = reopened.manifest.model?.approximation?.embeddedDepth,
+                  depth == result.manifest.model?.approximation?.embeddedDepth else {
+                throw ProjectError.invalid("Result import failed")
+            }
+            print("Reopened", depth.used, "contributing images")
         case "export":
             let project = try ProjectStore.open(folder)
             let destination = URL(fileURLWithPath: args[3])

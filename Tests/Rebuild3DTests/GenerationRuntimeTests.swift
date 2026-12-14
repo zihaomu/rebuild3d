@@ -33,6 +33,15 @@ import Testing
     #expect(throws: ProjectError.self) { try task(photos: [replacement]).validate(resuming: expected) }
     var reduced = SparseParameters(); reduced.modelSize = 392
     #expect(throws: ProjectError.self) { try task(photos: [photo], parameters: reduced).validate(resuming: expected) }
+    let v5 = SparseParameters(embeddedDepthMode: "fuse", depthExtractor: "v1",
+                              operatingSystem: "OS-A", componentLocation: "/组件 甲")
+    let original = task(photos: [photo], parameters: v5)
+    for field in [\SparseParameters.embeddedDepthMode, \.depthExtractor, \.operatingSystem, \.componentLocation] {
+        var changed = v5
+        changed[keyPath: field] = "different"
+        #expect(throws: ProjectError.self) { try task(photos: [photo], parameters: changed).validate(resuming: original) }
+    }
+    #expect(throws: ProjectError.self) { try original.validate(resuming: expected) }
     let foreign = SparseRuntimePaths(nativeWorker: "/foreign", rasterLibrary: "/raster", vggtRepository: "/vggt", weights: "/weights")
     #expect(throws: ProjectError.self) { try task(photos: [photo], paths: foreign).validate(resuming: expected) }
 }
@@ -97,6 +106,7 @@ import Testing
     let manifest = RuntimeManifest(formatVersion: 1, platform: "macos-arm64", artifacts: artifacts)
     try JSONEncoder().encode(manifest).write(to: seed.appendingPathComponent("runtime.json"))
     let runtime = try await GenerationRuntime.prepare(seed: seed, storage: storage, cancellation: .init(), onEvent: { _ in })
+    #expect(runtime.embeddedDepthMode == nil)
     try Data("corrupt".utf8).write(to: runtime.weights)
     let repaired = try await GenerationRuntime.prepare(seed: seed, storage: storage, cancellation: .init(), onEvent: { _ in })
     #expect(repaired.identity == runtime.identity)
@@ -106,4 +116,41 @@ import Testing
     await #expect(throws: ProjectError.self) {
         _ = try await GenerationRuntime.prepare(seed: seed, storage: storage, cancellation: .init(), onEvent: { _ in })
     }
+}
+
+@Test func sealedDepthRuntimeUsesOneVerifiedWeightAndNeverRepairsTheSeed() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("深度 组件-\(UUID())")
+    let seed = root.appendingPathComponent("seed"), storage = root.appendingPathComponent("installed")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let paths = ["python/bin/python3.12", "rebuild3d-native-worker", "worker/rebuild3d_worker/worker.py",
+                 "worker/rebuild3d_worker/raster.dylib", "vggt/source-manifest.json", "models/vggt-1b.safetensors",
+                 "worker/rebuild3d_worker/__init__.py"]
+    let artifacts = try paths.map { path in
+        let file = seed.appendingPathComponent(path)
+        let data = path.hasSuffix("__init__.py") ? Data() : Data(path.utf8)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file)
+        return RuntimeArtifact(path: path, byteCount: data.count, sha256: GenerationRuntime.digest(data))
+    }
+    func writeManifest(_ mode: String) throws {
+        let manifest = RuntimeManifest(formatVersion: 1, platform: "macos-arm64", artifacts: artifacts,
+                                       embeddedDepthMode: mode, useSealedBundle: true)
+        try JSONEncoder().encode(manifest).write(to: seed.appendingPathComponent("runtime.json"))
+    }
+    try writeManifest("invalid")
+    await #expect(throws: ProjectError.self) {
+        _ = try await GenerationRuntime.prepare(seed: seed, storage: storage, cancellation: .init(), onEvent: { _ in })
+    }
+    try writeManifest("fuse")
+    let runtime = try await GenerationRuntime.prepare(seed: seed, storage: storage, cancellation: .init(), onEvent: { _ in })
+    #expect(runtime.embeddedDepthMode == "fuse")
+    #expect(runtime.directory == seed)
+    var corrupt = try Data(contentsOf: runtime.weights)
+    corrupt[0] ^= 1
+    try corrupt.write(to: runtime.weights)
+    await #expect(throws: ProjectError.self) {
+        _ = try await GenerationRuntime.prepare(seed: seed, storage: storage, cancellation: .init(), onEvent: { _ in })
+    }
+    #expect(try Data(contentsOf: runtime.weights) == corrupt)
+    #expect(!FileManager.default.fileExists(atPath: storage.path))
 }

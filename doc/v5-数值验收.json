@@ -1,0 +1,124 @@
+{
+  "v4AssetsUnchanged": true,
+  "originalsUnchanged": true,
+  "sharedWeight": true,
+  "binary": "89959bf5f765885236c5f05182337b0b55e8ffa68a9eacfb2e8ee17c508bfe30",
+  "runtime": "cd39f7813ebac46f9c1205de71a091dbf3c3d880d860a546d773dbeaf2aec57e",
+  "models": 23,
+  "timestampDeltas": 16,
+  "equivalentControls": [
+    "A-off-4",
+    "B-off-4",
+    "B-analyze-1",
+    "B-fuse-5",
+    "I-fuse-1",
+    "I-fuse-2",
+    "H-fuse-1",
+    "J-fuse-1"
+  ],
+  "draftReopened": true,
+  "sourceViews": {
+    "views": 6,
+    "mixedFaces": 41873,
+    "texels": 886788,
+    "atlasMatches": true,
+    "verticesAndFacesEqual": true,
+    "model": "3b7c02930d9fe879bb894cef8d09f532c2488129c48b384717f2967afffb74e2"
+  },
+  "recoveredStages": [
+    "prepare",
+    "inference",
+    "alignment"
+  ],
+  "retry": {
+    "518": {
+      "job": "56a800d6238c563bfe5f535e2b6bc07225dd4a6fe0c7151f471a05ee798ed87c",
+      "status": "failed"
+    },
+    "392": {
+      "job": "0bb950ddb549c2bac9c571dfb98e6ed55b0e5d5e62e77cf4488807dc93147ec4",
+      "status": "completed",
+      "used": 2,
+      "detected": 2,
+      "area": 0.1526070423912757
+    }
+  },
+  "native59": {
+    "warnings": 6,
+    "modelSHA256": "3c4ad02c5e42a4cb7e2e9b99431150246e0e6bb2c06b78eca6ea4895ff1d71ab",
+    "unresolved": [],
+    "files": {
+      "0/baked_mesh_0a9d556f_tex0.png": [
+        2048,
+        2048
+      ],
+      "0/baked_mesh_0a9d556f_norm0.png": [
+        2048,
+        2048
+      ],
+      "0/baked_mesh_0a9d556f_ao0.png": [
+        2048,
+        2048
+      ]
+    },
+    "meshPoints": [
+      14387
+    ]
+  },
+  "payloadRejections": [
+    "badPlane",
+    "invalidPayload"
+  ],
+  "groups": {
+    "A": {
+      "secondsChange": 0.08987148417675961,
+      "physicalPeakChange": -0.0006361224720772274,
+      "resourcesInBudget": true,
+      "used": 2,
+      "areaFraction": 0.20157728464258304,
+      "participation": true,
+      "shapeImprovement": 0.0005754028508386799,
+      "shapeThresholdMet": false,
+      "stabilityImprovement": -0.02446108983008588,
+      "coverageInBudget": true
+    },
+    "B": {
+      "secondsChange": 0.05259830290037937,
+      "physicalPeakChange": -0.0033345376278236527,
+      "resourcesInBudget": true,
+      "used": 2,
+      "areaFraction": 0.22428655146901244,
+      "participation": true,
+      "shapeImprovement": 0.0001649597448855067,
+      "shapeThresholdMet": false,
+      "stabilityImprovement": -0.013534152224802254,
+      "coverageInBudget": true
+    },
+    "I": {
+      "secondsChange": 0.008541909410303195,
+      "physicalPeakChange": -0.007893675829332203,
+      "resourcesInBudget": true,
+      "used": 0,
+      "areaFraction": 0.0,
+      "participation": false,
+      "shapeImprovement": 0.0,
+      "shapeThresholdMet": false,
+      "stabilityImprovement": 0.0,
+      "coverageInBudget": true
+    },
+    "H": {
+      "secondsChange": -0.0025930717815384474,
+      "physicalPeakChange": 0.00037422750028892615,
+      "resourcesInBudget": true
+    },
+    "J": {
+      "secondsChange": -0.01220116030468188,
+      "physicalPeakChange": 0.0075464952027533005,
+      "resourcesInBudget": true
+    }
+  },
+  "allThreeContribute": false,
+  "shapeThresholdMet": false,
+  "numericalGate": "failed",
+  "scope": "Integrity and numerical decision. Window observations and manual quality review recorded separately."
+}

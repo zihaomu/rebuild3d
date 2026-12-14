@@ -13,7 +13,7 @@ from unittest.mock import patch
 from rebuild3d_worker import worker as W
 
 
-STAGES = {'prepare': 'inputs', 'inference': 'inference', 'fusion': 'fusion',
+STAGES = {'prepare': 'inputs', 'inference': 'inference', 'alignment': 'alignment', 'fusion': 'fusion',
           'unwrap': 'uv-native', 'atlas': 'uv', 'texture': 'texture', 'package': 'bundle'}
 
 
@@ -90,6 +90,26 @@ class RuntimeIdentityTests(unittest.TestCase):
         preserved = list((self.job / 'attempts').glob('inference-*/artifact.bin'))
         self.assertEqual(len(preserved), 1)
         self.assertEqual(preserved[0].read_bytes(), b'corrupt')
+
+    def test_depth_or_photo_changes_cannot_reuse_stale_fusion(self):
+        self.manifest['parameters']['embeddedDepthMode'] = 'analyze'
+        self.run_fixture()
+        (self.job / 'alignment/artifact.bin').write_bytes(b'damaged')
+        self.assertEqual(self.run_fixture()[0], list(STAGES)[2:])
+        self.manifest['parameters']['embeddedDepthMode'] = 'fuse'
+        with self.assertRaisesRegex(ValueError, 'immutable'):
+            self.run_fixture()
+        self.manifest['parameters']['embeddedDepthMode'] = 'analyze'
+        photo = self.manifest['photos'][0]
+        source = Path(photo['sourcePath'])
+        source.write_bytes(b'changed pixels and auxiliary data')
+        with self.assertRaisesRegex(ValueError, 'Input changed'):
+            self.run_fixture()
+        photo['sourceSHA256'] = W.sha(source)
+        with self.assertRaisesRegex(ValueError, 'immutable'):
+            self.run_fixture()
+        self.job = self.root / 'new-job'
+        self.assertEqual(self.run_fixture()[0], list(STAGES))
 
 
 if __name__ == '__main__':
