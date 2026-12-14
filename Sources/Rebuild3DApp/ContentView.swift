@@ -143,6 +143,15 @@ struct ContentView: View {
                     }
                     Spacer()
                     if model.project?.manifest.model?.approximation != nil {
+                        if let depth = model.project?.manifest.model?.approximation?.embeddedDepth {
+                            DisclosureGroup("检测到 \(depth.detected) 张照片含深度，采用 \(depth.used) 张 · 相对尺度") {
+                                ForEach(depth.photos, id: \.photoID) { row in
+                                    let name = model.project?.manifest.photos.first { $0.metadata?.contentSHA256 == row.sourceSHA256 }?.originalName
+                                    Text((name ?? row.photoID.uuidString) + "  " + row.explanation)
+                                }
+                            }.font(.caption).frame(maxWidth: 440).padding(8)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        }
                         Text(model.sourceDescription).multilineTextAlignment(.center)
                             .font(.caption).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                     }
@@ -274,6 +283,26 @@ private struct PhotoPreview: View {
             }.value
             guard !Task.isCancelled else { return }
             image = loaded.map { NSImage(cgImage: $0, size: .zero) }
+        }
+    }
+}
+
+private extension DepthSummary.Decision {
+    var explanation: String {
+        switch status {
+        case "accepted": "参与形状约束，约占表面积 \(Int((areaFraction ?? 0) * 100))%"
+        case "absent": "未发现深度"
+        case "unreadable": "无法读取辅助内容，沿用预测"
+        case "disabled": "对照模式，未采用"
+        case "eligible": "仅分析，未改变形状"
+        case "rejected":
+            switch reason {
+            case "unstableScale", "inconsistentHoldout", "inconsistentShape": "深度与其他视角不一致"
+            case "smallOverlap", "noValidInterior", "insufficientSpatialSupport": "可靠区域不足"
+            case "noRetainedSurface": "未影响保留的表面"
+            default: "标定或可靠性检查未通过"
+            }
+        default: "深度信息未知"
         }
     }
 }

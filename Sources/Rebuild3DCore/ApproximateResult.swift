@@ -1,8 +1,31 @@
 import Foundation
 
+public struct DepthSummary: Codable, Equatable, Sendable {
+    public struct Decision: Codable, Equatable, Sendable {
+        public var photoID: UUID
+        public var sourceSHA256: String
+        public var detected: Bool
+        public var status: String
+        public var reason: String
+        public var acceptedPixels: Int
+        public var areaFraction: Double?
+        public var evidence: String?
+        public var sha256: String?
+    }
+    public var version: String
+    public var mode: String
+    public var detected: Int
+    public var used: Int
+    public var mixedFaces: Int
+    public var areaFraction: Double
+    public var relativeScale: Bool
+    public var photos: [Decision]
+}
+
 public struct ApproximationReference: Codable, Equatable, Sendable {
     public var bundlePath: String
     public var provenanceModelPath: String
+    public var embeddedDepth: DepthSummary? = nil
 }
 
 public struct ApproximateResultBundle: Codable, Sendable {
@@ -26,13 +49,17 @@ public struct ApproximateResultBundle: Codable, Sendable {
     public var triangleCount: Int
     public var completionTriangleCount: Int
     public var limitations: [String]
+    public var embeddedDepth: DepthSummary? = nil
 }
 
 public enum ApproximateResultStore {
     public static func load(_ directory: URL) throws -> ApproximateResultBundle {
         let info = try ProjectStore.resolve("bundle.json", in: directory)
         let bundle = try JSONDecoder().decode(ApproximateResultBundle.self, from: Data(contentsOf: info))
-        guard bundle.formatVersion == 1, bundle.kind == "approximate", !bundle.method.isEmpty,
+        guard [1, 2].contains(bundle.formatVersion) else {
+            throw ProjectError.invalid("此来源包需要更新版本的 Rebuild3D。")
+        }
+        guard (bundle.formatVersion == 2) == (bundle.embeddedDepth != nil), bundle.kind == "approximate", !bundle.method.isEmpty,
               !bundle.sourcePhotos.isEmpty, !bundle.limitations.isEmpty,
               bundle.triangleCount > 0, (0...bundle.triangleCount).contains(bundle.completionTriangleCount),
               Set(bundle.sourcePhotos.map(\.sha256)).count == bundle.sourcePhotos.count,
@@ -50,6 +77,36 @@ public enum ApproximateResultStore {
             guard values.isRegularFile == true, artifact.byteCount > 0, values.fileSize == artifact.byteCount,
                   try PhotoInspector.contentSHA256(at: url) == artifact.sha256 else {
                 throw ProjectError.invalid("An approximate-result artifact is missing or changed: \(artifact.path)")
+            }
+        }
+        if let depth = bundle.embeddedDepth {
+            let artifacts = Dictionary(uniqueKeysWithValues: bundle.artifacts.map { ($0.path, $0.sha256) })
+            let accepted = depth.photos.filter { $0.status == "accepted" }
+            guard depth.relativeScale, ["off", "analyze", "fuse"].contains(depth.mode),
+                  (3...12).contains(depth.photos.count), Set(depth.photos.map(\.photoID)).count == depth.photos.count,
+                  Set(depth.photos.map(\.sourceSHA256)).count == depth.photos.count,
+                  Set(depth.photos.map(\.sourceSHA256)).isSubset(of: Set(bundle.sourcePhotos.map(\.sha256))),
+                  depth.detected == depth.photos.filter(\.detected).count, depth.used == accepted.count,
+                  depth.used == 0 || depth.mode == "fuse", (0...1).contains(depth.areaFraction),
+                  (0...bundle.triangleCount).contains(depth.mixedFaces),
+                  (depth.used > 0) == (depth.mixedFaces > 0), (depth.used > 0) == (depth.areaFraction > 0),
+                  artifacts["alignment/report.json"] != nil, artifacts["geometry-provenance.npz"] != nil,
+                  artifacts["dataset.json"] != nil, artifacts["fusion.json"] != nil,
+                  depth.photos.allSatisfy({ row in
+                      guard let file = row.evidence else { return row.status != "accepted" }
+                      return row.detected && row.sha256 != nil && artifacts["alignment/" + file] == row.sha256
+                  }),
+                  accepted.allSatisfy({ row in
+                      let stem = "auxiliary/" + row.photoID.uuidString
+                      return row.acceptedPixels > 0 && (row.areaFraction ?? 0) > 0 &&
+                        artifacts[stem + ".f32le"] != nil && artifacts[stem + ".u8"] != nil
+                  }) else {
+                throw ProjectError.invalid("内嵌深度的照片身份、贡献或附件校验失败。")
+            }
+            struct FusionRecord: Decodable { let embeddedDepth: DepthSummary }
+            let fusion = try Data(contentsOf: ProjectStore.resolve("fusion.json", in: directory))
+            guard try JSONDecoder().decode(FusionRecord.self, from: fusion).embeddedDepth == depth else {
+                throw ProjectError.invalid("深度来源与融合记录不一致。")
             }
         }
         return bundle
@@ -74,7 +131,8 @@ public enum ApproximateResultStore {
         let cache = try ProjectStore.resolve("cache/\(runID.uuidString)", in: project.directory)
         defer { try? FileManager.default.removeItem(at: cache) }
         do {
-            let snapshot = try PhotoPreparation.stageInputs(project: project, runID: runID)
+            var snapshot = try PhotoPreparation.stageInputs(project: project, runID: runID)
+            snapshot.embeddedDepth = bundle.embeddedDepth
             try cancellationCheck()
             var updated = project
             updated.manifest.photos = snapshot.inputs.map(\.photo)
@@ -82,7 +140,8 @@ public enum ApproximateResultStore {
             try copyBundle(bundle, from: directory, to: research)
             try cancellationCheck()
             let reference = ApproximationReference(bundlePath: "\(researchPath)/bundle.json",
-                                                    provenanceModelPath: "\(researchPath)/\(bundle.provenanceModel)")
+                                                    provenanceModelPath: "\(researchPath)/\(bundle.provenanceModel)",
+                                                    embeddedDepth: bundle.embeddedDepth)
             return try ProjectStore.commitModel(from: research.appendingPathComponent(bundle.model), to: updated,
                                                 inputSnapshotPath: snapshotPath, approximation: reference)
         } catch {
@@ -100,7 +159,8 @@ public enum ApproximateResultStore {
         let root = try ProjectStore.resolve(reference.bundlePath, in: directory).deletingLastPathComponent()
         let bundle = try load(root)
         let snapshot = try ProjectStore.loadInputSnapshot(snapshotPath, in: directory)
-        guard snapshot.projectID == projectID,
+        guard snapshot.projectID == projectID, reference.embeddedDepth == bundle.embeddedDepth,
+              snapshot.embeddedDepth == bundle.embeddedDepth,
               Set(snapshot.inputs.compactMap { $0.photo.metadata?.contentSHA256 }) == Set(bundle.sourcePhotos.map(\.sha256)),
               snapshot.inputs.count == bundle.sourcePhotos.count,
               reference.provenanceModelPath == "runs/\(runID.uuidString)/research/\(bundle.provenanceModel)",

@@ -29,6 +29,7 @@ public struct ReconstructionInputSnapshot: Codable, Equatable, Sendable {
     public var createdAt: Date
     public var settings: ReconstructionSettings
     public var inputs: [PreparedPhoto]
+    public var embeddedDepth: DepthSummary? = nil
     public var relativePath: String { "runs/\(runID.uuidString)/inputs.json" }
 }
 

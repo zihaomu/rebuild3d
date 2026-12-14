@@ -29,6 +29,9 @@ def main():
     x=UsdGeom.Xform.Define(stage,'/Object');stage.SetDefaultPrim(x.GetPrim());UsdGeom.SetStageUpAxis(stage,'Y')
     UsdGeom.SetStageMetersPerUnit(stage,1.)
     x.GetPrim().SetCustomDataByKey('rebuild3d:geometry','All geometry inferred; relative scale; see companion provenance')
+    summary=json.loads((root/'fusion.json').read_text()).get('embeddedDepth')
+    if summary and summary['used']:
+        x.GetPrim().SetCustomDataByKey('rebuild3d:embeddedDepth','Mixed inferred geometry with relative depth; see companion face map')
     material=UsdShade.Material.Define(stage,'/Object/PhotoMaterial')
     surface=UsdShade.Shader.Define(stage,'/Object/PhotoMaterial/Surface');surface.CreateIdAttr('UsdPreviewSurface')
     surface.CreateInput('roughness',Sdf.ValueTypeNames.Float).Set(.8);surface.CreateInput('metallic',Sdf.ValueTypeNames.Float).Set(0.)
@@ -41,7 +44,13 @@ def main():
     tex.CreateOutput('rgb',Sdf.ValueTypeNames.Float3)
     surface.CreateInput('diffuseColor',Sdf.ValueTypeNames.Color3f).ConnectToSource(tex.ConnectableAPI(),'rgb')
     surface.CreateOutput('surface',Sdf.ValueTypeNames.Token);material.CreateSurfaceOutput().ConnectToSource(surface.ConnectableAPI(),'surface')
-    for i,(label,select) in enumerate([('learned-depth',~completed),('silhouette-completion',completed)]):
+    groups=[('learned-depth',~completed),('silhouette-completion',completed)]
+    if summary and summary['used']:
+        with np.load(root/'geometry-provenance.npz') as provenance:
+            mixed=provenance['auxiliaryPhotoIndices'].any(axis=1)
+        groups[0]=('learned-depth',~completed & ~mixed)
+        groups.append(('relative-depth-mixed',mixed))
+    for i,(label,select) in enumerate(groups):
         if not select.any(): continue
         # Compact all corner attributes together before constructing the mesh.
         # Removing vertices afterwards invalidates supplied normals in the pinned

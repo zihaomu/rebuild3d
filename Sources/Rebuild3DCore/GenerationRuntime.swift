@@ -35,11 +35,14 @@ struct RuntimeManifest: Codable, Sendable {
     let formatVersion: Int
     let platform: String
     let artifacts: [RuntimeArtifact]
+    var embeddedDepthMode: String? = nil
+    var useSealedBundle: Bool? = nil
 }
 
 public struct GenerationRuntime: Sendable {
     public let directory: URL
     public let identity: String
+    var embeddedDepthMode: String? = nil
     public var python: URL { directory.appendingPathComponent("python/bin/python3.12") }
     public var workerRoot: URL { directory.appendingPathComponent("worker") }
     public var nativeWorker: URL { directory.appendingPathComponent("rebuild3d-native-worker") }
@@ -66,6 +69,23 @@ public struct GenerationRuntime: Sendable {
                 throw ProjectError.invalid("应用缺少必要的生成组件，请重新安装完整应用。")
             }
             let identity = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            if manifest.useSealedBundle == true {
+                // Never install a second copy of the W8 model. Read and verify even
+                // zero-byte files without attempting to repair a signed bundle.
+                guard let mode = manifest.embeddedDepthMode, ["off", "analyze", "fuse"].contains(mode) else {
+                    throw ProjectError.invalid("生成组件缺少有效的深度策略。")
+                }
+                for (index, artifact) in manifest.artifacts.enumerated() {
+                    try cancellation.check()
+                    if index % 512 == 0 {
+                        await onEvent(.message("校验本地生成组件（\(index + 1)/\(manifest.artifacts.count)）…"))
+                    }
+                    guard try matches(resolve(artifact.path, in: seed), artifact) else {
+                        throw ProjectError.invalid("应用内生成组件损坏，请重新安装完整应用。")
+                    }
+                }
+                return GenerationRuntime(directory: seed, identity: identity, embeddedDepthMode: mode)
+            }
             let destination = storage.appendingPathComponent(identity)
             try fm.createDirectory(at: destination, withIntermediateDirectories: true)
             let ordered = manifest.artifacts.sorted { $0.byteCount < $1.byteCount }

@@ -12,6 +12,7 @@ from scipy.ndimage import map_coordinates
 from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 
+from .depth_fusion import DepthConstraints
 from .geometry import backproject, project
 from .surface_smoothing import silhouette_dominated_vertices, smooth_preserving_features
 
@@ -76,6 +77,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("run", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--alignment", type=Path)
     p.add_argument("--resolution", type=int, default=256)
     p.add_argument("--silhouette-tolerance", type=float, default=2.)
     a = p.parse_args()
@@ -104,6 +106,7 @@ def main():
     dims = np.ceil((hi - lo) / spacing).astype(int) + 1
     axes = [lo[i] + np.arange(dims[i]) * spacing for i in range(3)]
     points = np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, 3).astype("float32")
+    constraints = DepthConstraints(a.alignment, transforms, depth.shape[-1], dims)
     truncation = spacing * 4
     print("Volume", dims.tolist(), "spacing", spacing, "voxels", len(points), flush=True)
     sdf_sum = np.zeros(len(points), dtype="float32")
@@ -136,6 +139,7 @@ def main():
             certainty = np.clip(sample(confidence[i], xy) - 1, .1, 5.) * use
             sdf_sum[sl] += np.clip(difference, -truncation, truncation) * certainty
             weight[sl] += certainty
+            constraints.apply(i, sl, xy, observed, difference, certainty, spacing)
             if low_resolution:
                 near = use & (np.abs(difference) <= truncation)
                 near_sum[sl] += difference * certainty * near
@@ -147,6 +151,7 @@ def main():
     interior = np.where(foreground_views >= interior_votes, -truncation, truncation)
     field, fusion_policy = resolve_depth_field(sdf_sum, weight, interior, hull,
         near=(near_sum, near_weight, near_views) if low_resolution else None)
+    field = constraints.correct(field, weight, (near_weight, near_views) if low_resolution else None, hull)
     fusion_policy["modelImageSize"] = int(depth.shape[-1])
     if low_resolution:
         del near_sum, near_weight, near_views
@@ -217,6 +222,7 @@ def main():
     vertices, colors, color_view = vertices[kept_vertices], colors[kept_vertices], color_view[kept_vertices]
     face_support, completion = face_support[retained], completion[retained]
     mesh = trimesh.Trimesh(vertices=vertices, faces=remap.reshape(-1, 3), process=False)
+    summary, extra = constraints.surface(mesh, lo, spacing, face_support, completion)
     center = (mesh.bounds[0] + mesh.bounds[1]) / 2
     scale = 2 / max(mesh.extents)
     matrix = np.diag([scale, -scale, -scale, 1.])
@@ -242,7 +248,7 @@ def main():
     learned.export(a.output / "without-completion.glb")
     np.savez_compressed(a.output / "face-provenance.npz", completion=completion,
                         supportingPhotoIndices=face_support, vertexColorPhotoIndex=color_view,
-                        verticesBeforeDisplay=vertices, faces=mesh.faces)
+                        verticesBeforeDisplay=vertices, faces=mesh.faces, **extra)
     vertex_completion = np.zeros(len(mesh.vertices), dtype=bool)
     vertex_completion[np.unique(mesh.faces[completion])] = True
     report = {"status": "candidate-needs-render-review", "inputRun": str(a.run), "photos": names,
@@ -264,6 +270,8 @@ def main():
               "limitations": ["Relative scale only; all geometry and cameras are inferred.",
                               "Support IDs refer to agreement with predicted depths, not independent depth measurements.",
                               "Smoothing and solid interior are approximations; before-completion model retained."]}
+    if summary is not None:
+        report["embeddedDepth"] = summary
     (a.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
 

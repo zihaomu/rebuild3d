@@ -7,6 +7,7 @@ import importlib.metadata
 import importlib.util
 import json
 import os
+import platform
 from pathlib import Path
 import selectors
 import signal
@@ -203,7 +204,7 @@ class Supervisor:
         is_mlx = weight_recipe.get("format") == "rebuild3d-vggt-mlx"
         if is_mlx:
             packages.update({name: importlib.metadata.version(name) for name in ("mlx", "mlx-metal")})
-        identity = fingerprint({"task": manifest, "code": code, "native": sha(native), "raster": sha(raster),
+        identity = fingerprint({"task": manifest, "os": platform.platform(), "code": code, "native": sha(native), "raster": sha(raster),
                                 "modelCode": model_code, "weights": sha(runtime["weights"]),
                                 "weightManifest": sha(weight_manifest) if weight_manifest.is_file() else None,
                                 "xatlasExtension": sha(importlib.util.find_spec("xatlas").origin),
@@ -231,11 +232,17 @@ class Supervisor:
         memory_gib = float(parameters.get("memoryGiB", 10.5))
         if not 2 <= memory_gib <= 11:
             raise ValueError("Invalid memory budget")
+        mode = parameters.get("embeddedDepthMode", "analyze")
+        if mode not in ("off", "analyze", "fuse"):
+            raise ValueError("Invalid embedded depth mode")
         stages = [
             ("prepare", "inputs", [str(native), "prepare", str(root / "photos.json"), str(root / "inputs")]),
             ("inference", "inference", stage("infer", root / "inputs", root / "inference", "--repo", runtime["vggtRepository"],
                 "--weights", runtime["weights"], "--size", parameters.get("modelSize", 518), "--max-memory-gib", memory_gib)),
-            ("fusion", "fusion", stage("fuse", root / "inference", root / "fusion", "--resolution", parameters.get("volumeResolution", 256))),
+            ("alignment", "alignment", stage("depth_alignment", root / "inputs", root / "inference",
+                                             root / "alignment", "--mode", mode)),
+            ("fusion", "fusion", stage("fuse", root / "inference", root / "fusion",
+                "--resolution", parameters.get("volumeResolution", 256), "--alignment", root / "alignment")),
             ("unwrap", "uv-native", stage("unwrap", root / "fusion/face-provenance.npz", root / "uv-native", "--size", 2048)),
             ("atlas", "uv", stage("scale_uv", root / "uv-native", root / "uv", "--size", parameters.get("textureSize", 4096),
                 "--geometry", root / "fusion/face-provenance.npz")),

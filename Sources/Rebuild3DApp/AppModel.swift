@@ -50,7 +50,7 @@ final class AppModel {
     var sourceDescription: String {
         switch appearance {
         case .photos: "形状为推测，颜色来自照片；不可见区域采用保守填充。比例不代表真实尺寸。"
-        case .geometry: "橙色：深度推测 · 紫色：轮廓补全。所有几何均为推测，并非实测。"
+        case .geometry: "橙色为预测，青色为相对深度辅助，紫色为轮廓补全。所有几何均为推测。"
         case .texture: "彩色区域来自不同原照片；灰色为外观填充。照片颜色不代表几何已获实测验证。"
         }
     }

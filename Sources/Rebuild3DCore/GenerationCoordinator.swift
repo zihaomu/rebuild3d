@@ -12,6 +12,10 @@ struct SparseParameters: Codable, Sendable, Equatable {
     var modelSize = 518
     var volumeResolution = 256
     var textureSize = 4096
+    var embeddedDepthMode: String?
+    var depthExtractor: String?
+    var operatingSystem: String?
+    var componentLocation: String?
 }
 struct SparseTask: Codable, Sendable {
     let formatVersion: Int
@@ -124,8 +128,14 @@ public actor GenerationCoordinator {
         for attempt in 0..<2 {
             try control.check()
             var parameters = SparseParameters()
+            if let mode = runtime.embeddedDepthMode {
+                parameters.embeddedDepthMode = mode
+                parameters.depthExtractor = EmbeddedDepth.version
+                parameters.operatingSystem = ProcessInfo.processInfo.operatingSystemVersionString
+                parameters.componentLocation = runtime.directory.path
+            }
             if attempt == 1 { parameters.modelSize = 392 }
-            let identity = GenerationIdentity(version: 2, runtime: runtime.identity, photos: photos,
+            let identity = GenerationIdentity(version: runtime.embeddedDepthMode == nil ? 2 : 3, runtime: runtime.identity, photos: photos,
                                                selectedPhotos: selected, photoUse: photoUse, parameters: parameters,
                                                settings: project.manifest.settings, attempt: attempt)
             let encoder = JSONEncoder()
@@ -262,6 +272,7 @@ public actor GenerationCoordinator {
         switch stage {
         case "prepare": "准备照片并识别主体…"
         case "inference": "分析照片之间的关系…"
+        case "alignment": "检查照片内嵌深度与主体的对应关系…"
         case "fusion": "生成主体形状…"
         case "unwrap", "atlas": "展开模型表面…"
         case "texture": "铺设原照片纹理…"
