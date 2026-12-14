@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--native", type=Path, required=True)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
+    subprocess.run(["python3", "-B", str(root / "scripts/v4/storage_budget.py"),
+                    "--reserve-mib", "6144"], check=True)
     destination = args.output.resolve()
     if destination.exists():
         raise ValueError("Runtime output must be new; installed runtimes are immutable")

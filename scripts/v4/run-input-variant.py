@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Run one explicitly registered input variant through production import and generation."""
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(1280)
+
 import argparse
 import importlib.util
 import json
@@ -30,11 +34,13 @@ def main():
     sources = inputs['sources']
     assert 3 <= len(sources) <= 12
     output, runtime = args.output.resolve(), args.runtime.resolve()
+    storage_budget.check_bytes(1280 * storage_budget.MIB + storage_budget.runtime_cost(runtime, args.runtime_store))
     output.mkdir(parents=True, exist_ok=False)
+    linked_store = storage_budget.seed_test_store(runtime, args.runtime_store.resolve())
     for script in (Path(__file__), MATRIX, M.HELPER, Path(__file__).with_name('audit-application-export.py')):
         shutil.copy2(script, output / script.name)
     shutil.copy2(args.input_list, output / 'inputs.json')
-    report = {'status': 'running', 'startedAtUTC': H.now(), 'inputListSHA256': H.sha(args.input_list),
+    report = {'preseededWithHardLinks': linked_store, 'status': 'running', 'startedAtUTC': H.now(), 'inputListSHA256': H.sha(args.input_list),
               'runtimeManifestSHA256': H.sha(runtime / 'runtime.json'),
               'scriptSHA256': H.sha(__file__), 'validationScriptSHA256': H.sha(MATRIX),
               'importProbeSHA256': H.sha(args.import_probe), 'generationProbeSHA256': H.sha(args.generation_probe),

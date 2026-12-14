@@ -4,6 +4,10 @@
 This measures UV only. It does not satisfy the goal's full reconstruction,
 application-click, GPU-memory or visual acceptance gates.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(256)
+
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -118,6 +122,7 @@ def main():
     results = []
     first_uv = {}
     for item in schedule:
+        storage_budget.check(128)
         if stopped:
             return 130
         label, budget = item['dataset'], item['budget']

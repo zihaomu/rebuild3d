@@ -5,6 +5,10 @@ Reuses only frozen prepared photographs. Each sample loads its own packaged
 runtime and weights in a new process. This is NOT fresh end-to-end application
 timing and cannot satisfy the real click-to-visible-model requirement.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(256)
+
 import argparse
 from datetime import datetime, timezone
 import importlib.util
@@ -73,6 +77,7 @@ def main():
     reference = {}
     try:
         for row in report['order']:
+            storage_budget.check(128)
             folder = out / row['name']; folder.mkdir()
             runtime, dataset = runtimes[row['label']], inputs[row['dataset']]
             env = os.environ.copy()

@@ -3,6 +3,10 @@
 
 Does not publish anything or claim offline application acceptance.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(5120)
+
 import argparse
 from datetime import datetime, timezone
 import hashlib

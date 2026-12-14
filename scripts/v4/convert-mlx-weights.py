@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Offline, streaming MLX affine packing from the verified FP16 comparison file."""
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(128)
+
 import argparse
 import importlib.metadata
 import json
@@ -59,6 +63,7 @@ def main():
     for name,(dtype,shape,width) in layout.items():
         end=offset+math.prod(shape)*width;header[name]={'dtype':dtype,'shape':shape,'data_offsets':[offset,end]};offset=end
     encoded=json.dumps(header,separators=(',',':')).encode();encoded+=b' '*((-len(encoded))%8)
+    storage_budget.check_bytes(offset + len(encoded) + 8)
     a.output.mkdir(parents=True,exist_ok=False);destination=a.output/'vggt.safetensors';partial=destination.with_suffix('.partial')
     # Keep the exact converter implementation with exploratory artifacts; later
     # source edits must not make the recorded conversion impossible to inspect.

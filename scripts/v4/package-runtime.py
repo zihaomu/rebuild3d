@@ -4,6 +4,10 @@
 The base runtime is read-only. Copying a checkpoint never converts it at install
 or generation time. Output remains a local candidate, not a release upload.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(256)
+
 import argparse
 import hashlib
 import importlib.metadata
@@ -48,7 +52,7 @@ def main():
     p.add_argument('--precompile-bytecode',action='store_true',
                    help='Precompile retained Python sources with checked hashes; include caches in component integrity checks')
     a=p.parse_args();out=a.output.resolve();base=a.base_runtime.resolve()
-    if out.exists():raise ValueError('Runtime output must be new')
+    if out.exists() or out.is_relative_to(base):raise ValueError('Use a new directory outside the base runtime')
     info=verify_weights(a.weights)
     if info.get('format')!='rebuild3d-vggt-mlx' or info.get('headPrecision')!='fp16-parameters-fp32-position-and-activation-v1':
         raise ValueError('Expected the validated W8 + sensitive-FP32/head-FP16 candidate')
@@ -69,13 +73,27 @@ def main():
         if not path.is_file() or path.stat().st_size!=entry['byteCount'] or sha(path)!=entry['sha256']:
             raise ValueError('Frozen base component changed: '+entry['path'])
     verify_repository(base/'vggt')
+    share_weight = storage_budget.share_in_workspace(a.weights, out)
+    # Only these verified, unmodified packages are safe to link. The remaining
+    # files may be rebuilt, replaced by wheels or edited during packaging.
+    shared_packages = ('torch', 'pxr', 'cv2', 'scipy', 'numpy', 'sympy')
+    prefixes = tuple('python/lib/python3.12/site-packages/' + name + '/' for name in shared_packages)
+    shared = {e['path'] for e in entries if e['path'].startswith(prefixes)} if (
+        storage_budget.share_in_workspace(base, out)) else set()
+    base_size = sum(e['byteCount'] for e in entries if not e['path'].startswith('models/') and
+                    (e['path'] not in shared or e['path'].endswith('.pyc')))
+    storage_budget.check_bytes(base_size + (0 if share_weight else a.weights.stat().st_size))
     out.mkdir(parents=True)
     for entry in entries:
         name=entry['path']
         if name.startswith(('models/','worker/')):continue
         # Rebuild caches from this output's sources with its own interpreter.
         if name=='bytecode-manifest.json' or name.endswith('.pyc') or '__pycache__' in Path(name).parts:continue
-        copy(base/name,out/name)
+        if name in shared:
+            (out/name).parent.mkdir(parents=True,exist_ok=True)
+            (out/name).hardlink_to(base/name)
+        else:
+            copy(base/name,out/name)
     ignore=shutil.ignore_patterns('__pycache__','*.pyc','.DS_Store')
     shutil.copytree(ROOT/'Runtime/rebuild3d_worker',out/'worker/rebuild3d_worker',ignore=ignore)
     copy(base/'worker/rebuild3d_worker/raster.dylib',out/'worker/rebuild3d_worker/raster.dylib')
@@ -86,7 +104,14 @@ def main():
     uv_library_build={'command':uv_command,'sha256':sha(uv_library),
         'sourceSHA256':{name:sha(ROOT/'Runtime/rebuild3d_worker'/name) for name in ('uv_layout.cpp','uv_layout.h')},
         'compiler':subprocess.check_output(['xcrun','clang++','--version'],text=True)}
-    copy(a.weights,out/'models/vggt-1b.safetensors')
+    target_weight = out / 'models/vggt-1b.safetensors'
+    if share_weight:
+        target_weight.parent.mkdir(parents=True, exist_ok=True)
+        target_weight.hardlink_to(a.weights.resolve())
+    else:
+        copy(a.weights, target_weight)
+    if sha(target_weight) != info['derivedWeightSHA256']:
+        raise ValueError('Packaged checkpoint mismatch')
     copy(a.weights.with_suffix('.json'),out/'models/vggt-1b.json')
     site=out/'python/lib/python3.12/site-packages'
     uv_extension=None
@@ -114,6 +139,8 @@ def main():
             source=dist.locate_file(relative)
             if source.is_symlink() or not source.is_file():raise ValueError('Missing/non-regular wheel member')
             target=site/relative
+            if target.exists() and target.stat().st_nlink > 1:
+                raise ValueError('Refusing to overwrite a shared dependency: ' + str(target))
             if str(relative) in copied and sha(target)!=sha(source):raise ValueError('Dependency wheel file conflict')
             copy(source,target);copied.add(str(relative))
     copy(ROOT/'scripts/v4/requirements-mlx.lock',out/'requirements-mlx.lock')

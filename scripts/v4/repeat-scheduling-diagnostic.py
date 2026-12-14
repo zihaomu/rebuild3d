@@ -4,6 +4,10 @@
 This reuses prepared photographs and preimports worker modules in the probe.
 It is a diagnostic, not full application timing or final Goal acceptance.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(256)
+
 import argparse
 import importlib.util
 import json
@@ -64,6 +68,7 @@ def main():
 
     try:
         for index, (dataset, mode, repeat) in enumerate(order, 1):
+            storage_budget.check(128)
             name = f'{index:02d}-{dataset}-{mode}-r{repeat}'
             output = root / name
             inputs = args.inputs_root.resolve() / f'{dataset}-fresh-01/job/inputs'

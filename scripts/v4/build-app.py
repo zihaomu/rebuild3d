@@ -4,9 +4,14 @@
 Build the Swift executable separately with `swift build -c release --product
 Rebuild3D`, then pass that binary. This script never claims to compile Swift.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(64)
+
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -34,6 +39,11 @@ def main():
     if out.exists() or out.suffix!='.app':raise ValueError('Expected a new .app path')
     manifest=json.loads((runtime/'runtime.json').read_text())
     if manifest.get('backendID')!='mlx-aggregator-pytorch-heads-v1':raise ValueError('Expected the v4 MLX runtime')
+    if out.is_relative_to(runtime):
+        raise ValueError('The app must be outside the immutable runtime')
+    shared = storage_budget.share_in_workspace(runtime, out)
+    if not shared:
+        storage_budget.check_bytes(storage_budget.usage(runtime) + a.binary.stat().st_size)
     for entry in manifest['artifacts']:
         file=runtime/entry['path']
         if not file.resolve().is_relative_to(runtime) or not file.is_file() or file.stat().st_size!=entry['byteCount'] or sha(file)!=entry['sha256']:
@@ -50,9 +60,17 @@ def main():
     (out/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
     shutil.copy2(ROOT/'LICENSE',resources/'LICENSE')
     shutil.copy2(ROOT/'Vendor/Photogrammetry/LICENSE',resources/'Photogrammetry-MIT-LICENSE')
-    subprocess.run(['cp','-cR',str(runtime),str(resources/'GenerationRuntime')],check=True)
+    if shared:
+        # Never mutate a sealed file. All names remain present in the signed app.
+        expected = {entry['path'] for entry in manifest['artifacts']} | {'runtime.json'}
+        for file in runtime.rglob('*'):
+            if file.is_symlink() or (not file.is_dir() and str(file.relative_to(runtime)) not in expected):
+                raise ValueError('Unexpected file in sealed runtime: ' + str(file))
+        shutil.copytree(runtime, resources / 'GenerationRuntime', copy_function=os.link)
+    else:
+        shutil.copytree(runtime, resources / 'GenerationRuntime')
     build={'kind':'local candidate; not a published release','sourceBinary':str(a.binary.resolve()),
-           'bundleIdentifier':a.bundle_id,'displayName':a.display_name,
+           'bundleIdentifier':a.bundle_id,'displayName':a.display_name,'runtimeHardLinked':shared,
            'sourceBinarySHA256':source_sha,'swiftCompilation':'external/prebuilt; not performed by this packager',
            'runtimeManifestSHA256':sha(runtime/'runtime.json'),'packagerSHA256':sha(__file__)}
     (resources/'candidate-build.json').write_text(json.dumps(build,indent=2)+'\n')

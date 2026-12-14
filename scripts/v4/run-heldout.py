@@ -4,6 +4,10 @@
 No tuning on E, no UI/performance claim. If E informs a later configuration
 change, register a new independent held-out object before final validation.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(1024)
+
 import argparse
 import importlib.util
 import json
@@ -53,6 +57,9 @@ def main():
         assert build.get('exitCode', build.get('observedCompileExitCode')) == 0
         for source, digest in build['sources'].items():
             assert H.sha(source) == digest, source
+    storage_budget.check_bytes(sum(storage_budget.runtime_cost(seed, out / label / 'runtime-store')
+                                   + 1280 * storage_budget.MIB
+                                   for label, seed in [('baseline', baseline), ('candidate', runtime)]))
     out.mkdir(parents=True, exist_ok=False)
     for f in [Path(__file__), HELPER, M.HELPER, Path(__file__).with_name('audit-application-export.py')]:
         shutil.copy2(f, out / f.name)
@@ -90,9 +97,10 @@ def main():
         for label, seed in [('baseline', baseline), ('candidate', runtime)]:
             base = out / label
             base.mkdir()
+            linked_store = storage_budget.seed_test_store(seed, base / 'runtime-store')
             project = base / (identifier + '.rebuild3d')
             subprocess.run(['/bin/cp', '-cR', str(seed_project), str(project)], check=True)
-            record = {'name': label, 'project': str(project), 'status': 'running',
+            record = {'preseededWithHardLinks': linked_store, 'name': label, 'project': str(project), 'status': 'running',
                       'runtimeManifestSHA256': H.sha(seed / 'runtime.json')}
             report['records'].append(record)
             H.save(out / 'report.json', report)

@@ -4,6 +4,10 @@
 The existing D12 acceptance is recorded separately. No UI or performance claim.
 Source files and projects are never rewritten. Every output root must be new.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(1280)
+
 import argparse
 import importlib.util
 import json
@@ -122,10 +126,14 @@ def main():
     parser.add_argument('--source-project', type=Path, default=Path('build/v3-oneclick/delivery/D-skull-v3-auto.rebuild3d'))
     parser.add_argument('--counts', type=int, nargs='+', default=list(range(3, 12)))
     parser.add_argument('--reverse-seven', action='store_true')
+    parser.add_argument('--keep-stage-assets', action='store_true',
+                        help='Retain the complete job for render-input-matrix.py')
     args = parser.parse_args()
     assert args.counts and len(set(args.counts)) == len(args.counts) and all(3 <= n <= 12 for n in args.counts)
     output, source, runtime = args.output.resolve(), args.source_project.resolve(), args.runtime.resolve()
+    storage_budget.check_bytes(1280 * storage_budget.MIB + storage_budget.runtime_cost(runtime, args.runtime_store))
     output.mkdir(parents=True, exist_ok=False)
+    linked_store = storage_budget.seed_test_store(runtime, args.runtime_store.resolve())
     for script in (Path(__file__), HELPER, Path(__file__).with_name('audit-application-export.py')):
         shutil.copy2(script, output / script.name)
     source_manifest = json.loads((source / 'project.json').read_text())
@@ -136,7 +144,7 @@ def main():
     source_before = {p['imagePath']: H.sha(source / p['imagePath']) for p in photos}
     assert all(source_before[p['imagePath']] == p['metadata']['contentSHA256'] for p in photos)
     manifest_sha = H.sha(source / 'project.json')
-    report = {'status': 'running', 'startedAtUTC': H.now(), 'scope': 'Production import/core generation; fresh D subsets',
+    report = {'preseededWithHardLinks': linked_store, 'status': 'running', 'startedAtUTC': H.now(), 'scope': 'Production import/core generation; fresh D subsets',
               'runtimeManifestSHA256': H.sha(runtime / 'runtime.json'), 'scriptSHA256': H.sha(__file__),
               'helperSHA256': H.sha(HELPER), 'importProbeSHA256': H.sha(args.import_probe),
               'generationProbeSHA256': H.sha(args.generation_probe), 'records': [],
@@ -152,6 +160,7 @@ def main():
             cases.append(('D07-reversed', list(reversed([i * 12 // 7 for i in range(7)]))))
         H.save(output / 'cases.json', [{'name': name, 'sourceIndices': indices} for name, indices in cases])
         for name, indices in cases:
+            storage_budget.check(1280)
             base = output / (name + ' 中文 空格')
             base.mkdir()
             inputs = base / '输入照片'
@@ -191,6 +200,10 @@ def main():
             record.update(status='core-input-and-export-passed', exportAuditSHA256=H.sha(base / 'export-audit/report.json'),
                           elapsedSecondsDiagnosticOnly=json.loads((phase / 'process-result.json').read_text())['elapsedSeconds'])
             H.save(output / 'report.json', report)
+            if not args.keep_stage_assets:
+                originals = {source / path: key for path, key in source_before.items()}
+                record.update(storage_budget.retain_matrix_case(base, originals, record['modelSHA256'], H.sha))
+                H.save(output / 'report.json', report)
             print(json.dumps({'name': name, 'status': record['status'], 'photoCount': record['photoCount'],
                               'projectionError': record['maxProjectionChainErrorPixels']}, ensure_ascii=False), flush=True)
         report['status'] = 'core-input-matrix-passed'

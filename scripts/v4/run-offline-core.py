@@ -4,6 +4,10 @@
 Process-scoped sandbox denies all network access and developer Python/source/
 weight directories. This is core offline evidence; actual app UI is separate.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(4096)
+
 import argparse
 import importlib.util
 import json

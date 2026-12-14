@@ -4,6 +4,10 @@
 Copies existing projects, preserves their originals and old results, and
 requires fresh work for the candidate. CLI evidence does not prove UI behavior.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(1280)
+
 import argparse
 import importlib.util
 import json
@@ -24,11 +28,15 @@ def main():
     parser.add_argument("--runtime", required=True, type=Path)
     parser.add_argument("--runtime-store", required=True, type=Path)
     parser.add_argument("--old-projects", type=Path, default=Path("build/v3-oneclick/delivery"))
+    parser.add_argument("--allow-input-only", action="store_true",
+                        help="Restored photo inputs cannot prove protection of an old result")
     args = parser.parse_args()
     output, probe, seed, store = (p.resolve() for p in
                                   (args.output, args.probe, args.runtime, args.runtime_store))
+    storage_budget.check_bytes(1280 * storage_budget.MIB + storage_budget.runtime_cost(seed, store))
     output.mkdir(parents=True, exist_ok=False)
-    report = {"scope": "Production coordinator CLI, independent copies of registered v3 projects",
+    linked_store = storage_budget.seed_test_store(seed, store)
+    report = {'preseededWithHardLinks': linked_store, "scope": "Production coordinator CLI, independent copies of registered v3 projects",
               "status": "running", "startedAtUTC": H.now(), "records": [],
               "scriptSHA256": H.sha(__file__), "helperSHA256": H.sha(HELPER),
               "probeSHA256": H.sha(probe), "runtimeManifestSHA256": H.sha(seed / "runtime.json"),
@@ -42,9 +50,12 @@ def main():
                 ("D12", "D-skull-v3-auto", 12, "sparse"),
                 ("C33", "C33-jpeg-v3", 33, "Object Capture"),
                 ("C59", "C59-heic-v3", 59, "Object Capture")]:
+            storage_budget.check(1280 if name == 'D12' else 512)
             source = (args.old_projects / (original + ".rebuild3d")).resolve()
             before = H.snapshot(source)
             old = json.loads((source / "project.json").read_text())
+            if not old.get("model") and not args.allow_input_only:
+                raise ValueError("A prior model is required for preservation tests. For route checks only, pass --allow-input-only.")
             assert len(old["photos"]) == count
             for photo in old["photos"]:
                 assert H.sha(source / photo["imagePath"]) == photo["metadata"]["contentSHA256"]
@@ -71,7 +82,9 @@ def main():
             assert routes and all("Automatic route: " + expected_route in r for r in routes), routes
             current = json.loads((project / "project.json").read_text())
             assert current["photos"] == old["photos"]
-            assert current["model"]["path"] != old["model"]["path"]
+            if old.get("model"):
+                assert current["model"]["path"] != old["model"]["path"]
+            record["previousModelPresent"] = bool(old.get("model"))
             assert current["model"]["photoIDs"] == [p["id"] for p in current["photos"]]
             assert H.unchanged(before, H.snapshot(project), except_manifest=True), "Old artifact overwritten"
             assert H.snapshot(source) == before, "Original project modified"
@@ -97,13 +110,14 @@ def main():
                 assert run_report["status"] == "completed" and run_report["photoCount"] == count
                 record["conventionalRunReport"] = run_report
             record.update(status="core-generation-and-export-passed", actualRoutes=routes,
-                          photoIDsPreserved=True, sourceAndOldArtifactsUnchanged=True,
+                          photoIDsPreserved=True, sourceAndOldArtifactsUnchanged=True if old.get("model") else None,
                           outputModelSHA256=H.sha(project / current["model"]["path"]),
                           exportedUSDZ=str(phase / "recovered.usdz"),
                           verificationReportSHA256=H.sha(phase / "report.json"))
             H.save(output / "report.json", report)
             print(json.dumps({"dataset": name, "status": record["status"], "routes": routes}), flush=True)
-        report["status"] = "core-input-routes-passed"
+        report["status"] = ("core-input-routes-passed" if all(r["previousModelPresent"] for r in report["records"])
+                            else "routes-only-passed-old-model-protection-unverified")
     except BaseException as error:
         report["status"] = "failed"
         report["error"] = repr(error)

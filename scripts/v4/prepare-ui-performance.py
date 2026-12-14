@@ -5,6 +5,10 @@ Creates imported projects only. It never launches the app or generates models.
 Use observe-application-run.py before each actual Generate click and retain the
 operator's click/display timestamp bounds. Quality runs must finish first.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(512)
+
 import argparse
 from datetime import datetime, timezone
 import hashlib

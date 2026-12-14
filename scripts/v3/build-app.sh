@@ -1,5 +1,8 @@
 #!/bin/bash
 set -euo pipefail
+if [[ "${REBUILD3D_STORAGE_MONITOR:-}" != "$PPID" ]]; then
+    exec python3 -B "$(dirname "$0")/../v4/storage_budget.py" --reserve-mib 6144 -- /bin/bash "$0" "$@"
+fi
 cd "$(dirname "$0")/../.."
 if [[ $# -ne 2 || ! -f "$1/runtime.json" || -e "$2" ]]; then
     echo 'Usage: scripts/v3/build-app.sh RUNTIME_DIRECTORY NEW_APP_PATH' >&2

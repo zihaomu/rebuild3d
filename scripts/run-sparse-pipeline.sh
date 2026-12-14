@@ -1,5 +1,8 @@
 #!/bin/bash
 set -euo pipefail
+if [[ "${REBUILD3D_STORAGE_MONITOR:-}" != "$PPID" ]]; then
+    exec python3 -B "$(dirname "$0")/v4/storage_budget.py" --reserve-mib 1024 -- /bin/bash "$0" "$@"
+fi
 if [[ $# != 5 ]]; then
     echo "Usage: run-sparse-pipeline.sh DATASET NEW_OUTPUT VGGT_REPO WEIGHTS PYTHON"
     exit 2

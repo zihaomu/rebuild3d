@@ -1,6 +1,9 @@
 #!/bin/bash
 # Package an already verified full app; each release asset stays below 2 GiB.
 set -euo pipefail
+if [[ "${REBUILD3D_STORAGE_MONITOR:-}" != "$PPID" ]]; then
+    exec python3 -B "$(dirname "$0")/../v4/storage_budget.py" --reserve-mib 7168 -- /bin/bash "$0" "$@"
+fi
 cd "$(dirname "$0")/../.."
 if [[ $# -ne 2 || ! -f "$1/Contents/Resources/GenerationRuntime/runtime.json" || -e "$2" ]]; then
     echo 'Usage: scripts/v3/package-dmg.sh FULL_APP_PATH NEW_OUTPUT_DIRECTORY' >&2

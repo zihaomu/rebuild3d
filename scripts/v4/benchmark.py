@@ -4,6 +4,10 @@
 Run with the managed runtime's Python. This does not modify the baseline runtime,
 reuse task checkpoints, or claim that a backend measurement includes application UI.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(64)
+
 import argparse
 import ctypes
 from datetime import datetime, timezone
@@ -256,6 +260,8 @@ def main():
     r.add_argument("--worker-root", type=Path, required=True)
     r.add_argument("--label", required=True)
     args = parser.parse_args()
+    if args.action == "run":
+        storage_budget.check(1024)
     return freeze(args) if args.action == "freeze" else run(args)
 
 

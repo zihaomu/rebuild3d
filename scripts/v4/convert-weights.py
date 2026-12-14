@@ -3,6 +3,10 @@
 
 Development-time operation only. Users never convert weights while generating.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(128)
+
 import argparse
 import json
 import math
@@ -78,6 +82,7 @@ def main():
         offset = end
     encoded = json.dumps(header, separators=(",", ":")).encode()
     encoded += b" " * ((-len(encoded)) % 8)
+    storage_budget.check_bytes(offset + len(encoded) + 8)
     args.output.mkdir(parents=True, exist_ok=False)
     destination = args.output / "vggt.safetensors"
     partial = destination.with_suffix(".partial")

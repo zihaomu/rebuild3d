@@ -4,6 +4,10 @@
 Only copied projects and an isolated component store are modified. This is
 core integration evidence, not actual UI, offline or performance acceptance.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(1280)
+
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -162,8 +166,10 @@ def main():
     parser.add_argument("--datasets", nargs="+", choices=["A", "B"], default=["A", "B"])
     args = parser.parse_args()
     output, probe, seed = args.output.resolve(), args.probe.resolve(), args.runtime.resolve()
+    storage_budget.check_bytes(1280 * storage_budget.MIB + storage_budget.runtime_cost(seed, output / "runtime-store"))
     output.mkdir(parents=True, exist_ok=False)
-    report = {"scope": "Unmodified production Swift coordinator, real packaged candidate; CLI only",
+    linked_store = storage_budget.seed_test_store(seed, output / "runtime-store")
+    report = {'preseededWithHardLinks': linked_store, "scope": "Unmodified production Swift coordinator, real packaged candidate; CLI only",
               "status": "running", "startedAtUTC": now(), "probeSHA256": sha(probe),
               "requestedDatasets": args.datasets,
               "runtimeManifestSHA256": sha(seed / "runtime.json"), "records": [],
@@ -178,13 +184,14 @@ def main():
                                        ("B", args.project_b.resolve(), "kill-inference")]:
             if dataset not in args.datasets:
                 continue
+            storage_budget.check(1280)
             before_source = snapshot(source)
             project = output / (dataset + "-recovery.rebuild3d")
             subprocess.run(["/bin/cp", "-cR", str(source), str(project)], check=True)
             before = snapshot(project)
             assert before == before_source
             save(output / (dataset + "-protected-before.json"), before)
-            initial_jobs = {p for p in (project / "generation").iterdir() if p.is_dir()}
+            initial_jobs = {p for p in (project / "generation").glob("*") if p.is_dir()}
             first_output = output / (dataset + "-interrupted")
             first = run_phase(probe, seed, output / "runtime-store", project, first_output, fault)
             assert first["exitCode"] == (130 if fault == "cancel-unwrap" else 1)

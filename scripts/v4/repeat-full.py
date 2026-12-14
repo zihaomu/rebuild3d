@@ -2,8 +2,13 @@
 """Serial, interleaved fresh A/B tasks from frozen v3 and a packaged candidate.
 
 Does not include GUI clicks, first installation, or display time. Every sample
-starts a new worker and an empty task directory; all samples are retained.
+starts a fresh worker. Keep reports and verified USDZ files by default.
+Use --keep-stage-assets when the complete jobs are needed for visual review.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(1024)
+
 import argparse
 from datetime import datetime
 import importlib.util
@@ -54,6 +59,7 @@ def main():
     p.add_argument('--baseline', type=Path, required=True)
     p.add_argument('--candidate', type=Path, required=True)
     p.add_argument('--protocol', type=Path, default=Path('build/v4-quantization/baseline/protocol.json'))
+    p.add_argument('--keep-stage-assets', action='store_true')
     a = p.parse_args()
     out = a.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -98,6 +104,7 @@ def main():
     B.save(out / 'report.json', report)
     try:
         for index, row in enumerate(order):
+            storage_budget.check(1024)
             dataset, label = row['dataset'], row['label']
             runtime = runtimes[label]
             assert B.sha(runtime / 'runtime.json') == freeze['runtimeManifestSHA256'][label]
@@ -107,8 +114,12 @@ def main():
                 python=runtime / 'python/bin/python3.12', worker_root=runtime / 'worker', label=label))
             if code:
                 raise RuntimeError(f'{folder.name} exited {code}; failed sample retained')
-            report['records'].append({**row, **summarize_sample(folder)})
+            sample = {**row, **summarize_sample(folder), 'stageAssetsRetained': True}
+            report['records'].append(sample)
             B.save(out / 'report.json', report)
+            if not a.keep_stage_assets:
+                sample.update(storage_budget.retain_sample(folder, B.sha))
+                B.save(out / 'report.json', report)
         summaries = {}
         for dataset in ('A', 'B'):
             medians = {}

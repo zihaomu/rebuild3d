@@ -4,6 +4,10 @@
 Requires the disclosed test-only environment-forwarding probe. Limits apply to
 this probe's worker processes, not the user's apps or the whole machine.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(1280)
+
 import argparse
 import importlib.util
 import json
@@ -96,7 +100,9 @@ def main():
     build_record = load(build / 'build.json')
     probe = build / 'probe-resource-retry'
     assert build_record['exitCode'] == 0 and H.sha(probe) == build_record['binarySHA256']
+    storage_budget.check_bytes(1280 * storage_budget.MIB + storage_budget.runtime_cost(runtime, args.runtime_store))
     output.mkdir(parents=True, exist_ok=False)
+    linked_store = storage_budget.seed_test_store(runtime, args.runtime_store.resolve())
     for script in (Path(__file__), MATRIX, M.HELPER, Path(__file__).with_name('audit-application-export.py')):
         shutil.copy2(script, output / script.name)
     shutil.copy2(build / 'build.json', output / 'probe-build.json')
@@ -108,7 +114,7 @@ def main():
     H.save(output / 'protected-before.json', before)
     initial = set((project / 'generation').glob('*/request.json'))
     limits = dict(zip(KEYS, (str(args.high_ratio), str(args.low_ratio))))
-    report = {'status': 'running', 'startedAtUTC': H.now(), 'runtimeManifestSHA256': H.sha(runtime / 'runtime.json'),
+    report = {'preseededWithHardLinks': linked_store, 'status': 'running', 'startedAtUTC': H.now(), 'runtimeManifestSHA256': H.sha(runtime / 'runtime.json'),
               'project': str(project), 'sourceProject': str(source), 'scriptSHA256': H.sha(__file__),
               'probeBuildSHA256': H.sha(build / 'build.json'), 'probeSHA256': H.sha(probe),
               'workerEnvironmentLimits': limits,

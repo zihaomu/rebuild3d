@@ -3,6 +3,10 @@
 
 Rendering and artifact hashes do not constitute a visual verdict.
 """
+if __name__ == '__main__':
+    import storage_budget
+    storage_budget.guard_entry(128)
+
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -56,6 +60,8 @@ def main():
         assert all(r['status'] in ('core-input-and-export-passed',
                                   'fresh-core-generation-and-export-passed',
                                   'resumed-core-generation-and-export-passed') for r in records)
+    if any(r.get('stageAssetsRetained') is False for r in records):
+        raise ValueError('The test retained only USDZ and reports. Re-run selected cases with --keep-stage-assets.')
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     shutil.copy2(__file__, output / Path(__file__).name)
@@ -69,6 +75,7 @@ def main():
     font = ImageFont.load_default(size=18)
     try:
         for record in records:
+            storage_budget.check(96)
             job = Path(record['job'])
             name = record['name']
             base = output / name
