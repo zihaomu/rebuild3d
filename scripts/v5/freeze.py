@@ -10,6 +10,8 @@ BASE = ROOT / 'build/v4-quantization'
 SEED = BASE / 'delivery/Rebuild3D-v4-candidate-11.app'
 OUT = ROOT / 'build/v5-depth'
 NATIVE = ROOT / '.build/release/rebuild3d-native-worker'
+if not NATIVE.exists():
+    NATIVE = OUT / 'runtime/rebuild3d-native-worker'
 
 
 def sha(path):
