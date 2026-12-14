@@ -1,0 +1,40 @@
+{
+  "baseline": "a5e0321c125e907bb1ca9a5bf482fb338bcd9be5",
+  "assets": {
+    "build/v4-quantization/delivery/Rebuild3D-v4-candidate-11.app/Contents/Resources/GenerationRuntime/runtime.json": "895f3e0dfd6013a07073934480f97079ab87c1571eae383281878aebb1344a6d",
+    "build/v4-quantization/delivery/Rebuild3D-v4-candidate-11.app/Contents/Resources/GenerationRuntime/models/vggt-1b.safetensors": "019a011bf90014754d0ae485533f94d18610e287d0977a1206cc226308e45c7c",
+    "build/v4-quantization/delivery/Rebuild3D-v4-candidate-11.app/Contents/MacOS/Rebuild3D": "c12b1936084b606b0f8c4b06a486ee3585e9848e0cd28df236f39df595aeef35",
+    "build/v4-quantization/application-acceptance-07/A-candidate11.usdz": "09ed46b758516f6d0140a2058191d700c9dc3aff70c9ac151ae80132223a8898",
+    "build/v4-quantization/application-acceptance-07/B-candidate11.usdz": "795c7b15109b98cafb794a41b1db2b6d3cfa1495a332f98431818644f0b21815",
+    "build/v4-quantization/application-acceptance-07/A-candidate11.rebuild3d/runs/BCA82B1C-B14A-4415-B73E-B63FEFC859D9/research/bundle.json": "691ce9a1a57475b66a7d896979ddf95ba3ef6a539b9b3cadf9ca80db0f60f904",
+    "build/v4-quantization/application-acceptance-07/B-ui-restart.rebuild3d/runs/CA1A72DA-7197-4ABA-9F3A-7EB43D246205/research/bundle.json": "5bbaa6321ba04ca62451c2830ddc79d91b6ed0b7a29263f58ba1d4e3a31d44fb"
+  },
+  "extractor": "8874ae297e6003e286ef995b4d908eac76e25c44fa8e827251d1bb434172efe3",
+  "sdk": "26.4.1",
+  "inputs": {
+    "A": {
+      "scan": "6f60e5daee9300d99410dbf14017f9b4929d2545078bffa3cf4ae7f91b660b5b",
+      "sources": {
+        "IMG_4523.HEIC": "6c5e09bca0ba9285020a224288d7035e11335c8da5a5f8aa4cb355ce998bd2be",
+        "IMG_4524.HEIC": "f3b95cc32b34a27a939e7fbb428cd036112e105a34c03de9a52103b3e2bdb17f",
+        "IMG_4525.HEIC": "1029c35d3f66ea1f1ae99a48701e9fd0357ce5db321965867ff560090b7a3649",
+        "IMG_4526.HEIC": "798edd3f45a8d1142a59b6254f859dddc1e53558c61d9f76ff3e03df438137d5",
+        "IMG_4527.HEIC": "3ac89c78d6afed0b1e14494755821758d17f55431c25b067088f05919b3bc5ed",
+        "IMG_4528.HEIC": "9e43a26bd714b24156e752904ea26040cdfa17640fcb23e652dd73dc0fcd5c15",
+        "IMG_4529.HEIC": "59b027187238f3f67666385e81882e7cd31204b9cb4d12c39515e6918512fdb8"
+      }
+    },
+    "B": {
+      "scan": "edf9e8d7b359fbc0adbaf981355f1974f9a5109a770b36a7251bc0b4e2bc3f48",
+      "sources": {
+        "IMG_4503.HEIC": "eb20194622df99978cbbe80ad42bbf6d021e1b97307ba44cf5204e08882a9675",
+        "IMG_4504.HEIC": "5a095d8c62ea4fe17d110ff06e72219fdb682d9ff5f0f71842634ad578bf0ced",
+        "IMG_4505.HEIC": "38eddb3bf31ba2d25765f093dc45312c7d0b5a70fd1230bbbcaee20d9aebf5fd",
+        "IMG_4506.HEIC": "e3fd4f7c093b1cea1c2f9e5e50a547df61ed91b428cd84905944d484a19524d9",
+        "IMG_4507.HEIC": "39cf2b836c5eb5a1210adc702d67ac9cd4db97b72ece6d10e1477e70cafa903b",
+        "IMG_4508.HEIC": "f3f1e72c38102ff59ccbc911c969a2c66f0b045219d68b4a3ab00a789103dd60",
+        "IMG_4509.HEIC": "85c2658217952026405123583535a38fbc20cc6131d3ae93bdf27ae09071ffdf"
+      }
+    }
+  }
+}

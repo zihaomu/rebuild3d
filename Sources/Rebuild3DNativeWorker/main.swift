@@ -9,13 +9,25 @@ func emit(_ value: [String: Any]) {
 
 do {
     let args = CommandLine.arguments
-    guard args.count == 4, args[1] == "prepare" else {
-        throw ProjectError.invalid("Usage: rebuild3d-native-worker prepare PHOTOS_JSON NEW_OUTPUT_DIRECTORY")
+    guard args.count == 4, ["prepare", "inspect-depth"].contains(args[1]) else {
+        throw ProjectError.invalid("Usage: rebuild3d-native-worker prepare|inspect-depth PHOTOS_JSON NEW_OUTPUT_DIRECTORY")
     }
     let photos = try JSONDecoder().decode([SparseSourcePhoto].self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))
-    try SparseInputPreparation.prepare(photos, at: URL(fileURLWithPath: args[3])) { done, total, name in
-        emit(["protocolVersion": 1, "event": "progress", "stage": "prepare",
-              "completed": done, "total": total, "photo": name])
+    if args[1] == "inspect-depth" {
+        let out = URL(fileURLWithPath: args[3])
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: false)
+        for photo in photos {
+            try autoreleasepool {
+                guard try PhotoInspector.contentSHA256(at: URL(fileURLWithPath: photo.sourcePath)) == photo.sourceSHA256
+                    else { throw ProjectError.invalid("Photo changed: " + photo.name) }
+                emit(try EmbeddedDepth.extract(photo, to: out))
+            }
+        }
+    } else {
+        try SparseInputPreparation.prepare(photos, at: URL(fileURLWithPath: args[3])) { done, total, name in
+            emit(["protocolVersion": 1, "event": "progress", "stage": "prepare",
+                  "completed": done, "total": total, "photo": name])
+        }
     }
     emit(["protocolVersion": 1, "event": "completed", "stage": "prepare"])
 } catch {

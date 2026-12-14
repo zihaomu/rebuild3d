@@ -104,10 +104,11 @@ public enum SparseInputPreparation {
                 var transform = orientation
                 for column in 0..<3 { transform[column] *= sx; transform[column + 3] *= sy }
                 transform[2] += (sx - 1) / 2; transform[5] += (sy - 1) / 2
+                let auxiliary = try EmbeddedDepth.extract(photo, to: output)
                 guard try PhotoInspector.contentSHA256(at: source) == photo.sourceSHA256 else {
                     throw ProjectError.invalid("Photo changed during preparation: \(photo.name)")
                 }
-                return ["id": photo.id.uuidString, "name": photo.name, "sourcePath": source.path,
+                return ["auxiliary": auxiliary, "id": photo.id.uuidString, "name": photo.name, "sourcePath": source.path,
                     "sourceSHA256": photo.sourceSHA256, "encodedWidth": info.pixelWidth,
                     "encodedHeight": info.pixelHeight, "encodedOrientation": info.orientation,
                     "uprightWidth": full.width, "uprightHeight": full.height,
